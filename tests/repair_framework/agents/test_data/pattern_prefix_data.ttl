@@ -1,0 +1,6 @@
+@prefix ex: <http://example.com/ns#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+ex:doc123
+    rdf:type ex:Document ;
+    ex:documentId "report-45-final" .
