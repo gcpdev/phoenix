@@ -63,7 +63,7 @@ class BaseAgent(ABC):
         pass
 
     @abstractmethod
-    def propose_repairs(self, violation: ConstraintViolation) -> List[RepairSuggestion]:
+    def propose_repairs(self, violation: ConstraintViolation, shapes_graph: Graph, data_graph: Graph) -> List[RepairSuggestion]:
         """
         Analyzes a SHACL violation and proposes a list of repair suggestions.
         """

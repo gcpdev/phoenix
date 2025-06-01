@@ -46,11 +46,12 @@ class PatternAgent(BaseAgent):
         ):  # Check constraint_id
             return violation.constraint_id == expected_constraint_str
 
-        # Updated logging message
-        log_id = violation.id if hasattr(violation, "id") else "UNKNOWN_ID"
+        # Log warning if constraint_id is missing or doesn't match
         self.logger.warning(
-            f"Violation {log_id} does not have a 'constraint_id' attribute, "
-            f"or its value does not match {expected_constraint_str}."
+            f"Violation for focus node {violation.focus_node} (Shape: {violation.shape_id}) "
+            f"cannot be handled by PatternAgent. It either lacks a 'constraint_id', "
+            f"its 'constraint_id' is empty, or it does not match the expected value '{expected_constraint_str}'. "
+            f"Actual constraint_id: '{violation.constraint_id if hasattr(violation, 'constraint_id') else 'N/A'}'"
         )
         return False
 
@@ -120,8 +121,8 @@ class PatternAgent(BaseAgent):
         suggestions.append(RepairSuggestion(
             description=f"Delete literal that does not match pattern '{pattern_str}'. Value: '{current_value_node.n3()}'", # Safe .n3()
             confidence=0.5,
-            triples_to_delete=[problematic_triple],
-            triples_to_add=[],
+            delete_triples=[problematic_triple],
+            add_triples=[],
             suggesting_agent=self.__class__.__name__
         ))
 
@@ -138,8 +139,8 @@ class PatternAgent(BaseAgent):
             suggestions.append(RepairSuggestion(
                 description=f"Replace non-conforming value with a placeholder. Original: '{current_value_node.n3()}'", # Safe .n3()
                 confidence=0.15,
-                triples_to_delete=[problematic_triple],
-                triples_to_add=[TriplePattern(s=focus_node_rdf, p=result_path_rdf, o=placeholder_literal)],
+                delete_triples=[problematic_triple],
+                add_triples=[TriplePattern(s=focus_node_rdf, p=result_path_rdf, o=placeholder_literal)],
                 suggesting_agent=self.__class__.__name__,
                 metadata={"requires_user_input": True, "original_value": current_lexical_value, "pattern": pattern_str, "flags": str(flags_str_node) if flags_str_node else ""}
             ))
@@ -174,8 +175,8 @@ class PatternAgent(BaseAgent):
                             RepairSuggestion(
                                 description=f"Truncate value to '{truncated_value_str}' to satisfy max length {max_len} from pattern.",
                                 confidence=0.65,
-                                triples_to_delete=[problematic_triple],
-                                triples_to_add=[
+                                delete_triples=[problematic_triple],
+                                add_triples=[
                                     TriplePattern(
                                         s=focus_node, p=result_path, o=new_literal
                                     )
@@ -212,8 +213,8 @@ class PatternAgent(BaseAgent):
                     RepairSuggestion(
                         description=f"Convert value to uppercase to match pattern '{pattern_str}'.",
                         confidence=0.6,
-                        triples_to_delete=[problematic_triple],
-                        triples_to_add=[
+                        delete_triples=[problematic_triple],
+                        add_triples=[
                             TriplePattern(s=focus_node, p=result_path, o=new_literal)
                         ],
                         suggesting_agent=self.__class__.__name__,
@@ -232,8 +233,8 @@ class PatternAgent(BaseAgent):
                     RepairSuggestion(
                         description=f"Convert value to lowercase to match pattern '{pattern_str}'.",
                         confidence=0.6,
-                        triples_to_delete=[problematic_triple],
-                        triples_to_add=[
+                        delete_triples=[problematic_triple],
+                        add_triples=[
                             TriplePattern(s=focus_node, p=result_path, o=new_literal)
                         ],
                         suggesting_agent=self.__class__.__name__,
@@ -276,8 +277,8 @@ class PatternAgent(BaseAgent):
                         RepairSuggestion(
                             description=f"Strip character '{char_to_remove}' to match pattern '{pattern_str}'.",
                             confidence=0.7,
-                            triples_to_delete=[problematic_triple],
-                            triples_to_add=[
+                            delete_triples=[problematic_triple],
+                            add_triples=[
                                 TriplePattern(
                                     s=focus_node, p=result_path, o=new_literal
                                 )
@@ -304,9 +305,30 @@ class PatternAgent(BaseAgent):
         # Example: pattern="^urn:uuid:.*", value="123e4567-e89b-12d3-a456-426614174000"
 
         # Simple extraction of a literal prefix
-        prefix_match = re.match(r"\^([a-zA-Z0-9:_./-]+)", pattern_str)
-        if prefix_match:
-            prefix = prefix_match.group(1)
+        prefix_match_obj = re.match(r"\^([a-zA-Z0-9:_./\\-]+)", pattern_str)
+        if prefix_match_obj:
+            prefix = prefix_match_obj.group(1)
+            # Refinement logic for an overly greedy dot
+            if prefix.endswith('.') and not prefix.endswith('\\.'): # Note: Python string literal \\. becomes \. in regex, meaning escaped dot.
+                                                                    # Here, we check if prefix ends with a literal '.' and not a string like "foo\."
+                prefix_base = prefix[:-1]
+
+                # Position of the dot in the original pattern string.
+                # pattern_str starts with '^', so index is 1 (for first char of prefix) + len(prefix_base).
+                # The dot itself is at this index in pattern_str.
+                dot_char_original_pattern_idx = 1 + len(prefix_base)
+
+                # Check if this char in pattern_str is indeed '.'
+                if dot_char_original_pattern_idx < len(pattern_str) and \
+                   pattern_str[dot_char_original_pattern_idx -1] == '.': # The char at the end of prefix_base in pattern
+
+                    # Check character immediately AFTER this dot in pattern_str
+                    if dot_char_original_pattern_idx < len(pattern_str): # if there is a char after the dot
+                        char_after_dot_in_pattern = pattern_str[dot_char_original_pattern_idx]
+                        if char_after_dot_in_pattern == '*' or char_after_dot_in_pattern == '+':
+                            # The dot was part of '.*' or '.+'
+                            prefix = prefix_base # Correct the prefix by removing the trailing dot.
+
             if not current_lexical_value.startswith(prefix):
                 prefixed_value = prefix + current_lexical_value
                 if compiled_pattern.fullmatch(prefixed_value):
@@ -319,8 +341,8 @@ class PatternAgent(BaseAgent):
                         RepairSuggestion(
                             description=f"Add required prefix '{prefix}' to match pattern '{pattern_str}'.",
                             confidence=0.75,
-                            triples_to_delete=[problematic_triple],
-                            triples_to_add=[
+                            delete_triples=[problematic_triple],
+                            add_triples=[
                                 TriplePattern(
                                     s=focus_node, p=result_path, o=new_literal
                                 )
@@ -345,8 +367,8 @@ class PatternAgent(BaseAgent):
                         RepairSuggestion(
                             description=f"Add required suffix '{suffix}' to match pattern '{pattern_str}'.",
                             confidence=0.75,
-                            triples_to_delete=[problematic_triple],
-                            triples_to_add=[
+                            delete_triples=[problematic_triple],
+                            add_triples=[
                                 TriplePattern(
                                     s=focus_node, p=result_path, o=new_literal
                                 )
