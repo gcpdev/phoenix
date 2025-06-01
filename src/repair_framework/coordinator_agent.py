@@ -1,3 +1,4 @@
+import logging # Added import
 from typing import List, Dict, Type
 from rdflib import Graph
 
@@ -28,7 +29,17 @@ class CoordinatorAgent:
         self.registered_agents: List[BaseAgent] = []
         # self.conflict_resolver = conflict_resolver or ConflictResolver() # Example instantiation
         self.conflict_resolver = conflict_resolver # Assign when ConflictResolver is defined
-        print("CoordinatorAgent initialized.") # Placeholder for logging
+
+        # Initialize logger
+        self.logger = logging.getLogger(self.__class__.__name__)
+        if not self.logger.hasHandlers():
+            handler = logging.StreamHandler()
+            formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+            handler.setFormatter(formatter)
+            self.logger.addHandler(handler)
+            self.logger.setLevel(logging.INFO)
+
+        self.logger.info("CoordinatorAgent initialized.")
 
     def register_agent(self, agent: BaseAgent) -> None:
         """
@@ -39,9 +50,9 @@ class CoordinatorAgent:
         """
         if agent not in self.registered_agents:
             self.registered_agents.append(agent)
-            print(f"Agent {agent.agent_name} registered with CoordinatorAgent.") # Placeholder for logging
+            self.logger.info(f"Agent {agent.agent_name} registered with CoordinatorAgent.")
         else:
-            print(f"Agent {agent.agent_name} is already registered.") # Placeholder for logging
+            self.logger.info(f"Agent {agent.agent_name} is already registered.")
 
     def process_violations(self, violations: List[ConstraintViolation]) -> List[RepairSuggestion]:
         """
@@ -56,7 +67,7 @@ class CoordinatorAgent:
         all_suggestions: List[RepairSuggestion] = []
         
         if not self.registered_agents:
-            print("CoordinatorAgent: No repair agents registered. Cannot process violations.")
+            self.logger.warning("No repair agents registered. Cannot process violations.")
             return []
 
         for violation in violations:
@@ -69,29 +80,28 @@ class CoordinatorAgent:
                         if agent_suggestions:
                             all_suggestions.extend(agent_suggestions)
                     except Exception as e:
-                        print(f"CoordinatorAgent: Error during propose_repairs for agent {agent.agent_name} on violation {violation.focus_node}: {e}") 
+                        self.logger.error(f"Error during propose_repairs for agent {agent.agent_name} on violation {violation.focus_node}: {e}")
 
             if not violation_handled_by_at_least_one_agent:
                 # Ensure violation.constraint_id exists and is a string, or adjust access as needed
                 constraint_info = violation.constraint_id if hasattr(violation, 'constraint_id') else "UNKNOWN_CONSTRAINT"
-                print(f"CoordinatorAgent: No registered agent can handle violation for focus node {violation.focus_node}, constraint {constraint_info}")
+                self.logger.warning(f"No registered agent can handle violation for focus node {violation.focus_node}, constraint {constraint_info}")
         
-
-        # print(f"CoordinatorAgent: Collected {len(all_suggestions)} raw suggestions.") # Placeholder for logging
+        self.logger.debug(f"Collected {len(all_suggestions)} raw suggestions.")
 
         # Step 2: Conflict Resolution (if a resolver is provided)
         if self.conflict_resolver and all_suggestions:
-            # print("CoordinatorAgent: Passing suggestions to ConflictResolver.") # Placeholder for logging
+            self.logger.debug("Passing suggestions to ConflictResolver.")
             try:
                 resolved_suggestions = self.conflict_resolver.resolve(all_suggestions, self.data_graph)
-                # print(f"CoordinatorAgent: Received {len(resolved_suggestions)} resolved suggestions.") # Placeholder for logging
+                self.logger.debug(f"Received {len(resolved_suggestions)} resolved suggestions.")
                 return resolved_suggestions
             except Exception as e:
-                print(f"CoordinatorAgent: Error during conflict resolution: {e}") # Placeholder for logging
+                self.logger.error(f"Error during conflict resolution: {e}")
                 return all_suggestions # Return raw suggestions in case of error
         else:
             if not self.conflict_resolver:
-                 print("CoordinatorAgent: No conflict resolver configured. Returning raw suggestions.")
+                 self.logger.info("No conflict resolver configured. Returning raw suggestions.")
             return all_suggestions
 
     def get_applied_suggestions_preview(self, suggestions: List[RepairSuggestion]) -> Graph:
@@ -115,7 +125,7 @@ class CoordinatorAgent:
                 # Applying SPARQL updates to a temporary graph can be complex
                 # For a true preview, one might need to execute this against a copy.
                 # This is a simplification; real SPARQL UPDATE execution is stateful.
-                print(f"CoordinatorAgent: Previewing SPARQL update is complex and not fully supported here. Changes for '{suggestion.description}' might not be reflected accurately by triple additions/deletions alone if SPARQL is dominant.")
+                self.logger.warning(f"CoordinatorAgent: Previewing SPARQL update is complex and not fully supported here. Changes for '{suggestion.description}' might not be reflected accurately by triple additions/deletions alone if SPARQL is dominant.")
                 # A more robust preview would involve parsing and simulating the UPDATE
                 # or using a backend that supports transactional previews.
 
@@ -131,48 +141,50 @@ class CoordinatorAgent:
         return preview_graph
 
 # Example Usage (can be commented out or moved to a test file)
-# if __name__ == '__main__':
-#     from rdflib import Namespace
-#     from core.xpshacl_architecture import ConstraintViolation, ViolationType
-#     from repair_framework.agents.cardinality_agent import CardinalityAgent
-#     # from repair_framework.conflict_resolver import ConflictResolver # When defined
+# # if __name__ == '__main__':
+# #     from rdflib import Namespace, RDF # Added RDF for the example
+# #     from core.xpshacl_architecture import ConstraintViolation, ViolationType
+# #     from repair_framework.agents.cardinality_agent import CardinalityAgent
+# #     # from repair_framework.conflict_resolver import ConflictResolver # When defined
 
-#     # Mock graphs and resolver
-#     data_g = Graph()
-#     shapes_g = Graph()
-#     # resolver = ConflictResolver() # When defined
+# #     # Mock graphs and resolver
+# #     data_g = Graph()
+# #     shapes_g = Graph()
+# #     # resolver = ConflictResolver() # When defined
 
-#     EX = Namespace("http://example.com/")
-#     node1 = EX.node1
-#     prop1 = EX.prop1
-#     data_g.add((node1, RDF.type, EX.MyType))
+# #     EX = Namespace("http://example.com/")
+# #     node1 = EX.node1
+# #     prop1 = EX.prop1
+# #     data_g.add((node1, RDF.type, EX.MyType))
 
-#     # Instantiate Coordinator and Agents
-#     # coordinator = CoordinatorAgent(data_g, shapes_g, resolver) # When resolver is defined
-#     coordinator = CoordinatorAgent(data_g, shapes_g, None) # For now
-#     card_agent = CardinalityAgent(data_graph=data_g, shapes_graph=shapes_g)
-#     coordinator.register_agent(card_agent)
+# #     # Instantiate Coordinator and Agents
+# #     # coordinator = CoordinatorAgent(data_g, shapes_g, resolver) # When resolver is defined
+# #     coordinator = CoordinatorAgent(data_g, shapes_g, None) # For now
+# #     card_agent = CardinalityAgent(data_graph=data_g, shapes_graph=shapes_g) # Requires its own logger init
+# #     coordinator.register_agent(card_agent)
 
-#     # Mock violation
-#     min_count_violation = ConstraintViolation(
-#         focus_node=str(node1),
-#         shape_id=str(EX.MyShape),
-#         constraint_id="http://www.w3.org/ns/shacl#MinCountConstraintComponent",
-#         violation_type=ViolationType.CARDINALITY,
-#         property_path=str(prop1),
-#         message="Less than 1 value for prop1",
-#         context={"minCount": 1, "actualCount": 0}
-#     )
+# #     # Mock violation
+# #     min_count_violation = ConstraintViolation(
+# #         focus_node=str(node1),
+# #         shape_id=str(EX.MyShape),
+# #         constraint_id="http://www.w3.org/ns/shacl#MinCountConstraintComponent",
+# #         violation_type=ViolationType.CARDINALITY,
+# #         property_path=str(prop1),
+# #         message="Less than 1 value for prop1",
+# #         context={"minCount": 1, "actualCount": 0}
+# #     )
 
-#     violations_list = [min_count_violation]
-#     final_suggestions = coordinator.process_violations(violations_list)
+# #     violations_list = [min_count_violation]
+# #     # Using the logger if this example were to be run:
+# #     # coordinator.logger.info(f"Processing violations: {violations_list}")
+# #     final_suggestions = coordinator.process_violations(violations_list)
 
-#     print(f"\n--- Final Suggestions from Coordinator (Count: {len(final_suggestions)}) ---")
-#     for i, sug in enumerate(final_suggestions):
-#         print(f"Suggestion {i+1}:\n{sug}")
-#         # Example of previewing the first suggestion if it exists
-#         if i == 0:
-#             preview = coordinator.get_applied_suggestions_preview([sug])
-#             print(f"\nData graph if suggestion {i+1} is applied (Preview has {len(preview)} triples):")
-#             # for s,p,o in preview.triples((None,None,None)):
-#             #     print(f"  {s.n3()} {p.n3()} {o.n3()}.")
+# #     # coordinator.logger.info(f"\n--- Final Suggestions from Coordinator (Count: {len(final_suggestions)}) ---")
+# #     for i, sug in enumerate(final_suggestions):
+# #         # coordinator.logger.info(f"Suggestion {i+1}:\n{sug}")
+# #         # Example of previewing the first suggestion if it exists
+# #         if i == 0:
+# #             preview = coordinator.get_applied_suggestions_preview([sug])
+# #             # coordinator.logger.info(f"\nData graph if suggestion {i+1} is applied (Preview has {len(preview)} triples):")
+# #             # for s,p,o in preview.triples((None,None,None)):
+# #             #     coordinator.logger.info(f"  {s.n3()} {p.n3()} {o.n3()}.")

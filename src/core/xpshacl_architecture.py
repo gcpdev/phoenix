@@ -64,9 +64,19 @@ class ConstraintViolation:
     def from_dict(cls, data: Dict):
         """Create a ConstraintViolation from a dictionary."""
         violation_type_value = data.get("violation_type")
-        violation_type = (
-            ViolationType(violation_type_value) if violation_type_value else None
-        )
+        violation_type: Optional[ViolationType] = None # Explicitly type hint
+        if violation_type_value:
+            try:
+                violation_type = ViolationType(violation_type_value)
+            except ValueError:
+                # Consider adding a log warning here if logging is available globally
+                # For now, defaulting to OTHER as per plan
+                # print(f"Warning: Unknown violation type '{violation_type_value}' received in ConstraintViolation.from_dict. Defaulting to OTHER.")
+                violation_type = ViolationType.OTHER
+        else:
+            # If violation_type_value is None or empty, default to OTHER
+            # print(f"Warning: No violation type provided in ConstraintViolation.from_dict. Defaulting to OTHER.")
+            violation_type = ViolationType.OTHER # Or handle as an error if type is mandatory
         return cls(
             focus_node=data["focus_node"],
             shape_id=data["shape_id"],
@@ -166,18 +176,10 @@ class DomainContext:
     def from_dict(cls, data: Dict):
         """Create a DomainContext from a dictionary."""
         return cls(
-            ontology_fragments=data.get(
-                "ontology_fragments",
-            ),
-            shape_documentation=data.get(
-                "shape_documentation",
-            ),
-            similar_cases=data.get(
-                "similar_cases",
-            ),
-            domain_rules=data.get(
-                "domain_rules",
-            ),
+            ontology_fragments=data.get("ontology_fragments", []),
+            shape_documentation=data.get("shape_documentation", []),
+            similar_cases=data.get("similar_cases", []),
+            domain_rules=data.get("domain_rules", []),
         )
 
 
