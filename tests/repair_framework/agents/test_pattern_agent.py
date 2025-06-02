@@ -69,14 +69,14 @@ def test_pattern_agent_suggests_prefix():
     assert prefix_suggestion is not None, "Did not find the prefix-addition suggestion from the PatternAgent."
     assert "Add required prefix 'urn:doc:'" in prefix_suggestion.description
 
-    assert len(prefix_suggestion.triples_to_delete) == 1
-    delete_triple = prefix_suggestion.triples_to_delete[0]
+    assert len(prefix_suggestion.delete_triples) == 1
+    delete_triple = prefix_suggestion.delete_triples[0]
     assert delete_triple.s == EX.doc123
     assert delete_triple.p == EX.documentId
     assert delete_triple.o == Literal("report-45-final")
 
-    assert len(prefix_suggestion.triples_to_add) == 1
-    add_triple = prefix_suggestion.triples_to_add[0]
+    assert len(prefix_suggestion.add_triples) == 1 # This one was correct
+    add_triple = prefix_suggestion.add_triples[0] # This one was correct
     assert add_triple.s == EX.doc123
     assert add_triple.p == EX.documentId
     assert add_triple.o == Literal("urn:doc:report-45-final")

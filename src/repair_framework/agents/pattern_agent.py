@@ -306,28 +306,36 @@ class PatternAgent(BaseAgent):
 
         # Simple extraction of a literal prefix
         prefix_match_obj = re.match(r"\^([a-zA-Z0-9:_./\\-]+)", pattern_str)
+
         if prefix_match_obj:
             prefix = prefix_match_obj.group(1)
+
             # Refinement logic for an overly greedy dot
-            if prefix.endswith('.') and not prefix.endswith('\\.'): # Note: Python string literal \\. becomes \. in regex, meaning escaped dot.
-                                                                    # Here, we check if prefix ends with a literal '.' and not a string like "foo\."
+            if prefix.endswith('.') and not prefix.endswith('\\.'):
                 prefix_base = prefix[:-1]
 
-                # Position of the dot in the original pattern string.
-                # pattern_str starts with '^', so index is 1 (for first char of prefix) + len(prefix_base).
-                # The dot itself is at this index in pattern_str.
-                dot_char_original_pattern_idx = 1 + len(prefix_base)
+                # dot_idx_in_pattern: index of the dot in pattern_str (e.g., pattern_str[dot_idx_in_pattern] == '.')
+                # char_after_dot_idx_in_pattern: index of the char after the dot in pattern_str
+                # These indices account for the '^' at the beginning of pattern_str.
+                # If prefix_base is "urn:doc:", pattern_str is "^urn:doc:.*$"
+                # dot is at pattern_str[1+len("urn:doc:")] -> pattern_str[9] NO, this is char after dot.
+                # dot_idx_in_pattern: The index in pattern_str that corresponds to the '.' at the end of the captured `prefix`.
+                # char_after_dot_idx_in_pattern: The index for the character immediately following that dot in pattern_str.
+                # pattern_str starts with '^'. prefix_base does not include '^'.
+                # If pattern_str = "^urn:doc:.*$" and prefix_base = "urn:doc:":
+                # The captured prefix is "urn:doc:.". The dot is pattern_str[9]. Character after is pattern_str[10].
 
-                # Check if this char in pattern_str is indeed '.'
-                if dot_char_original_pattern_idx < len(pattern_str) and \
-                   pattern_str[dot_char_original_pattern_idx -1] == '.': # The char at the end of prefix_base in pattern
+                dot_idx_in_pattern = 1 + len(prefix_base)
+                char_after_dot_idx_in_pattern = 1 + len(prefix_base) + 1
 
-                    # Check character immediately AFTER this dot in pattern_str
-                    if dot_char_original_pattern_idx < len(pattern_str): # if there is a char after the dot
-                        char_after_dot_in_pattern = pattern_str[dot_char_original_pattern_idx]
-                        if char_after_dot_in_pattern == '*' or char_after_dot_in_pattern == '+':
-                            # The dot was part of '.*' or '.+'
-                            prefix = prefix_base # Correct the prefix by removing the trailing dot.
+                if dot_idx_in_pattern < len(pattern_str) and \
+                   pattern_str[dot_idx_in_pattern] == '.':
+
+                    if char_after_dot_idx_in_pattern < len(pattern_str):
+                        char_after_dot_value = pattern_str[char_after_dot_idx_in_pattern]
+
+                        if char_after_dot_value == '*' or char_after_dot_value == '+':
+                            prefix = prefix_base
 
             if not current_lexical_value.startswith(prefix):
                 prefixed_value = prefix + current_lexical_value
