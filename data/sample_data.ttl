@@ -1,0 +1,7 @@
+@prefix ex: <http://example.org/ns#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+# This person is missing a foaf:name, which violates the shape
+ex:person123
+    a ex:Person ;
+    foaf:age 25 .
