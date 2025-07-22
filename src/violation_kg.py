@@ -1,8 +1,8 @@
 import os
 import json
 import logging
-import hashlib 
-from typing import Dict, Set, Optional, List 
+import hashlib
+from typing import Dict, Set, Optional, List
 
 from dataclasses import dataclass, field
 from xpshacl_architecture import (
@@ -15,13 +15,15 @@ from xpshacl_architecture import (
 
 import rdflib
 from rdflib import Namespace, Graph, Literal, URIRef
-from rdflib.namespace import RDF, RDFS
+from rdflib.namespace import RDF, RDFS, XSD
 
-from violation_signature import ViolationSignature 
+from violation_signature import ViolationSignature
 
 logger = logging.getLogger("xpshacl.violation_kg")
 
+# Define Namespaces
 XSH = Namespace("http://xpshacl.org/#")
+PHOENIX = Namespace("http://www.w3.org/ns/phoenix#") # Namespace for PHOENIX feedback
 
 # Define the separator used for joining/splitting suggestions
 SUGGESTION_SEPARATOR = "\n\n"
@@ -36,35 +38,70 @@ class ViolationKnowledgeGraph:
         self.kg_path = kg_path
         self.graph = rdflib.Graph()
         self.graph.bind("xsh", XSH)
+        self.graph.bind("phoenix", PHOENIX) # Bind the new namespace
 
-        # Load the ontology definitions (TBox) - improved loading
+        # Load ontology definitions
         try:
-             if os.path.exists(self.ontology_path):
-                 self.graph.parse(self.ontology_path, format="turtle")
-             else:
-                 logger.warning(f"Ontology file not found at {self.ontology_path}, skipping load.")
+            if os.path.exists(self.ontology_path):
+                self.graph.parse(self.ontology_path, format="turtle")
+            else:
+                logger.warning(f"Ontology file not found at {self.ontology_path}, skipping load.")
         except Exception as e:
             logger.error(f"Error parsing ontology file {self.ontology_path}: {e}")
 
-        # If there's existing instance data, load it - improved loading
+        # Load existing instance data
         try:
             if os.path.exists(self.kg_path):
                 self.graph.parse(self.kg_path, format="turtle")
-            # No need for else, just pass if file doesn't exist
         except FileNotFoundError:
-            pass # Expected if KG doesn't exist yet
+            pass
         except Exception as e:
-             logger.error(f"Error parsing KG file {self.kg_path}: {e}")
+            logger.error(f"Error parsing KG file {self.kg_path}: {e}")
 
     def save_kg(self):
         """Serialize the instance data."""
         try:
-            # Ensure directory exists before saving
             os.makedirs(os.path.dirname(self.kg_path), exist_ok=True)
             self.graph.serialize(destination=self.kg_path, format="turtle")
         except Exception as e:
             logger.error(f"Failed to save KG to {self.kg_path}: {e}")
 
+    def signature_to_uri(self, sig: ViolationSignature) -> URIRef:
+        """Create a stable URIRef for a given signature. (Using existing logic)"""
+        params = sig.constraint_params if sig.constraint_params else {}
+        sorted_params = sorted(params.items())
+        property_path_str = str(sig.property_path) if sig.property_path else "None"
+        violation_type_str = str(sig.violation_type) if sig.violation_type else "None"
+
+        signature_string = (
+            f"{sig.constraint_id}|{property_path_str}|{violation_type_str}|{sorted_params}"
+        )
+        hex_digest = hashlib.md5(signature_string.encode("utf-8")).hexdigest()
+        return XSH[f"sig_{hex_digest}"]
+
+    # --- NEW METHOD FOR PHOENIX FEEDBACK ---
+    def add_remediation_feedback(self, signature: ViolationSignature, repair_query: str, action: str):
+        """
+        Adds feedback about a remediation action to the Violation KG.
+        """
+        if action not in ["Accepted", "Edited", "Rejected"]:
+            logger.warning(f"Invalid feedback action '{action}' provided. Skipping.")
+            return
+
+        sig_uri = self.signature_to_uri(signature)
+        # Create a unique node for this specific feedback instance
+        feedback_hash_input = str(sig_uri) + repair_query + action + str(os.urandom(8))
+        feedback_node = PHOENIX[hashlib.md5(feedback_hash_input.encode()).hexdigest()]
+
+        self.graph.add((feedback_node, RDF.type, PHOENIX.RemediationFeedback))
+        self.graph.add((feedback_node, PHOENIX.hasTargetSignature, sig_uri))
+        self.graph.add((feedback_node, PHOENIX.userAction, Literal(action)))
+        self.graph.add((feedback_node, PHOENIX.usedRepairQuery, Literal(repair_query, datatype=XSD.string)))
+
+        logger.info(f"Feedback '{action}' for violation signature stored in KG.")
+        self.save_kg() # Save after adding feedback
+
+    
     def load_kg(self):
         """Load the RDF graph from the TTL file (if it exists). Clears existing graph."""
         self.graph = rdflib.Graph()
@@ -85,21 +122,6 @@ class ViolationKnowledgeGraph:
              logger.error(f"Error parsing KG file {self.kg_path} during load_kg: {e}")
 
 
-    def signature_to_uri(self, sig: ViolationSignature) -> URIRef:
-        """Create a stable URIRef for a given signature."""
-        # Ensure constraint_params is treated consistently (dict or None)
-        params = sig.constraint_params if sig.constraint_params else {}
-        sorted_params = sorted(params.items())
-        # Ensure consistent handling of None for paths/types
-        property_path_str = str(sig.property_path) if sig.property_path else "None"
-        # Convert violation_type enum/object to string if necessary
-        violation_type_str = str(sig.violation_type) if sig.violation_type else "None"
-
-        signature_string = (
-            f"{sig.constraint_id}|{property_path_str}|{violation_type_str}|{sorted_params}"
-        )
-        hex_digest = hashlib.md5(signature_string.encode("utf-8")).hexdigest()
-        return XSH[f"sig_{hex_digest}"]
 
     def has_violation(self, sig: ViolationSignature, language: str = "en") -> bool:
         """Check if a node in the KG exists with the same signature and language."""

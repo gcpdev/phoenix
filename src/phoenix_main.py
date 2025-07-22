@@ -1,5 +1,3 @@
-# src/phoenix_main.py
-
 import os
 import json
 import tempfile
@@ -8,7 +6,6 @@ import logging
 from rdflib import Graph
 from pyshacl import validate
 
-# Import the necessary components from your project
 from suggestion_repair_generator import SuggestionRepairGenerator
 from extended_shacl_validator import ExtendedShaclValidator
 from justification_tree_builder import JustificationTreeBuilder
@@ -73,7 +70,7 @@ def verify_and_execute_repair(main_graph: Graph, focus_node_uri: str, repair_que
         
     # 3. Re-validate the focus node against all shapes in the temporary graph
     # Note: For simplicity, we re-validate the whole graph. 
-    # For performance, you can pass focus_nodes=[rdflib.URIRef(focus_node_uri)]
+    # For performance, we can pass focus_nodes=[rdflib.URIRef(focus_node_uri)]
     r = validate(temp_graph, shacl_graph=temp_graph)
     conforms, _, _ = r
 
@@ -87,41 +84,41 @@ def verify_and_execute_repair(main_graph: Graph, focus_node_uri: str, repair_que
         logger.error("❌ Verification failed! The proposed fix does not resolve the violation or introduces a new one.")
         return False
 
-
 def main():
-    # --- Setup (Paths to your data and shapes files) ---
-    data_graph_file = 'data/sample_data.ttl'  # You'll need to create this sample file
-    shapes_graph_file = 'data/sample_shapes.ttl' # And this one
-    violation_kg_file = 'data/phoenix_violation_kg.ttl'
+    # --- Setup ---
+    data_graph_file = 'data/sample_data.ttl'
+    shapes_graph_file = 'data/sample_shapes.ttl'
+    kg_path = 'data/phoenix_violation_kg.ttl'
+    ontology_path = 'data/xpshacl_ontology.ttl'
 
     # --- Load Graphs ---
     data_graph = Graph().parse(data_graph_file, format='turtle')
     shapes_graph = Graph().parse(shapes_graph_file, format='turtle')
-    
-    # --- Instantiate PHOENIX components ---
+
+    # --- Instantiate Components ---
     validator = ExtendedShaclValidator(shapes_graph)
     violations = validator.validate(data_graph)
-    
+
     if not violations:
-        logger.info("🎉 No SHACL violations found. Your data is valid!")
+        logger.info("🎉 No SHACL violations found.")
         return
-        
+
     logger.info(f"Found {len(violations)} violations. Starting remediation workflow...")
 
-    srg = SuggestionRepairGenerator() # Suggestion & Repair Generator
-    vkg = ViolationKnowledgeGraph(violation_kg_file)
-    
+    srg = SuggestionRepairGenerator()
+    vkg = ViolationKnowledgeGraph(ontology_path=ontology_path, kg_path=kg_path)
+
     # --- Main Remediation Loop ---
     for violation in violations:
         logger.info(f"\n{'='*20}\nProcessing violation for focus node: {violation.focus_node}\n{'='*20}")
 
-        # Standard xpSHACL context gathering
-        tree_builder = JustificationTreeBuilder(shapes_graph, data_graph)
+        tree_builder = JustificationTreeBuilder(data_graph, shapes_graph)
         justification_tree = tree_builder.build_justification_tree(violation)
-        context_retriever = ContextRetriever(shapes_graph, data_graph)
+        context_retriever = ContextRetriever(data_graph, shapes_graph)
         context = context_retriever.retrieve_context(violation)
-        
-        # PHOENIX: Generate the structured repair object
+        # --- CORRECTED METHOD NAME ---
+        signature = create_violation_signature(violation)
+
         repair_object = srg.generate_repair_object(violation, justification_tree, context)
 
         if not repair_object:
@@ -133,40 +130,46 @@ def main():
         print(f"Suggestion: {repair_object['suggestion_natural_language']}")
         print(f"Proposed Query:\n{repair_object['proposed_repair']['query']}")
         print("--------------------------\n")
-        
-        # --- Interactive Remediation Interface (IRI) ---
+
+        # --- IRI ---
         while True:
-            choice = input("Choose an action: [A]ccept, [E]dit, [R]eject, [S]kip violation? ").lower()
+            choice = input("Choose an action: [A]ccept, [E]dit, [R]eject, [S]kip suggestion? ").lower()
             if choice in ['a', 'e', 'r', 's']:
                 break
             print("Invalid choice. Please try again.")
 
-        if choice == 's' or choice == 'r':
-            # In a real scenario, 'r' would log feedback to the Violation KG
-            logger.info("Violation skipped.")
+        # --- Handle user choice and log feedback ---
+        user_action = "Skipped"
+        if choice == 'r':
+            user_action = "Rejected"
+            vkg.add_remediation_feedback(signature, repair_object['proposed_repair']['query'], user_action)
+            logger.info("Suggestion rejected and feedback logged.")
             continue
-        
+        elif choice == 's':
+            logger.info("Suggestion skipped.")
+            continue
+
         final_repair_object = repair_object
         if choice == 'e':
+            user_action = "Edited"
             final_repair_object = edit_repair_object(repair_object)
+        elif choice == 'a':
+            user_action = "Accepted"
 
-        # --- Verification & Execution Engine (VEE) ---
+        # --- VEE ---
         repair_query = final_repair_object['proposed_repair']['query']
         was_successful = verify_and_execute_repair(data_graph, violation.focus_node, repair_query)
-        
+
         if was_successful:
             logger.info("Repair successfully applied.")
-            # TODO: Add positive feedback to Violation KG
+            vkg.add_remediation_feedback(signature, repair_query, user_action)
         else:
-            logger.error("Repair failed verification. The graph was not modified.")
-            # TODO: Add negative feedback to Violation KG
+            logger.error("Repair failed verification. Graph not modified.")
+            vkg.add_remediation_feedback(signature, repair_query, "VerificationFailed")
 
-    # --- Save the modified data graph ---
+    # --- Save ---
     data_graph.serialize(destination='data/repaired_data.ttl', format='turtle')
-    logger.info("\nRemediation process complete. Repaired graph saved to 'data/repaired_data.ttl'.")
-
+    logger.info("\nRemediation process complete. Repaired graph saved.")
 
 if __name__ == "__main__":
-    # To run this, you need to create the sample files first.
-    # See instructions in the next section.
     main()

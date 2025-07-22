@@ -3,6 +3,13 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 ex:person123 a ex:Person ;
-    foaf:age 25 ;
-    foaf:name "Albert Einstein" .
+    foaf:age 25 .
+
+ex:person456 a ex:Person ;
+    foaf:name "Jane Doe",
+        "Janet Doe" .
+
+ex:person789 a ex:Person ;
+    foaf:age 30 ;
+    foaf:name "Peter Jones" .
 

@@ -11,5 +11,11 @@ ex:PersonShape
         sh:minCount 1 ;
         sh:maxCount 1 ;
         sh:datatype xsd:string ;
-        sh:message "A Person must have exactly one name (string)."@en
+        sh:message "A Person must have exactly one name (string)."@en ;
+    ] ;
+    sh:property [
+        sh:path foaf:age ;
+        sh:datatype xsd:integer ;
+        sh:maxCount 1 ;
+        sh:message "Age must be an integer."@en ;
     ] .
