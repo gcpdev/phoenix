@@ -194,10 +194,11 @@ class ViolationKnowledgeGraph:
                  break # Found the one for the specific language
 
         # Find language-specific correction suggestions (single literal) by iterating
-        cs_combined: Optional[str] = None
+        cs_list: Optional[List[str]] = None
         for obj in self.graph.objects(subject=expl_uri, predicate=XSH.correctionSuggestions):
             if isinstance(obj, Literal) and obj.language == language:
                  cs_combined = str(obj)
+                 cs_list = cs_combined.split(SUGGESTION_SEPARATOR)
                  break # Found the combined suggestions for the specific language
 
         # Retrieve the repair query
@@ -251,7 +252,7 @@ class ViolationKnowledgeGraph:
 
         return ExplanationOutput(
             natural_language_explanation=str(nlt_literal),
-            correction_suggestions=cs_combined, # Return the combined string
+            correction_suggestions=cs_list, # Return the list of strings
             violation=violation,
             justification_tree=justification_tree,
             retrieved_context=retrieved_context,
@@ -266,7 +267,6 @@ class ViolationKnowledgeGraph:
         Prevents adding duplicate language-tagged text/suggestions.
         """
         sig_uri = self.signature_to_uri(sig)
-        SUGGESTION_SEPARATOR = "\n\n" # Define separator here or globally
 
         # Check if an explanation node exists for this signature, create if not
         expl_uri = self.graph.value(subject=sig_uri, predicate=XSH.hasExplanation)
@@ -304,7 +304,7 @@ class ViolationKnowledgeGraph:
             for obj in self.graph.objects(expl_uri, XSH.correctionSuggestions)
         )
         if explanation.correction_suggestions and not has_existing_suggestions_for_lang:
-            suggestion_string_to_add = str(explanation.correction_suggestions)
+            suggestion_string_to_add = SUGGESTION_SEPARATOR.join(explanation.correction_suggestions)
             self.graph.add((expl_uri, XSH.correctionSuggestions, Literal(suggestion_string_to_add, lang=language)))
 
         # --- Store the proposed repair query (language-independent) ---

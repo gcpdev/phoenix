@@ -56,7 +56,7 @@ interface ExecuteRepairResponse {
   repaired_data_graph_string?: string;
 }
 
-const API_BASE_URL = "http://127.0.0.1:5000";
+const API_BASE_URL = "";
 
 export function usePhoenixApi() {
   const [violations, setViolations] = useState<Violation[]>([]);

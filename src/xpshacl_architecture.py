@@ -45,6 +45,7 @@ class ConstraintViolation:
     message: Optional[str] = None
     severity: Optional[str] = None
     context: Dict = field(default_factory=dict)
+    allowed_values: Optional[List[str]] = None
 
     def to_dict(self) -> Dict:
         """Convert ConstraintViolation to a dictionary."""
@@ -58,6 +59,7 @@ class ConstraintViolation:
             "message": self.message,
             "severity": self.severity,
             "context": self.context,
+            "allowed_values": self.allowed_values,
         }
 
     @classmethod
@@ -77,6 +79,7 @@ class ConstraintViolation:
             message=data.get("message"),
             severity=data.get("severity"),
             context=data.get("context", {}),
+            allowed_values=data.get("allowed_values"),
         )
 
 
@@ -189,7 +192,7 @@ class ExplanationOutput:
     """
 
     natural_language_explanation: str
-    correction_suggestions: Optional[str] = None
+    correction_suggestions: Optional[List[str]] = None
     violation: Optional[ConstraintViolation] = None
     justification_tree: Optional[JustificationTree] = None
     retrieved_context: Optional[DomainContext] = None

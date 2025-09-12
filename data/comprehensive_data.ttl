@@ -23,8 +23,8 @@ ex:proj_apollo a ex:Project ;
   ex:budget "250000.00"^^xsd:decimal .
 
 # VIOLATION: status is not in the allowed list ('Archived')
-ex:proj_gemini a ex:Project ;
-  foaf:name "Project Gemini" ;
+ex:proj_laureaus a ex:Project ;
+  foaf:name "Project Laureaus" ;
   ex:projectId "PROJ-003" ;
   ex:status "Archived" ;
   ex:startDate "2022-03-10"^^xsd:date .
@@ -32,6 +32,11 @@ ex:proj_gemini a ex:Project ;
 # --- Employees ---
 ex:emp_manager a ex:Employee ;
   ex:employeeId "EMP-MGR-01" ;
+  ex:role "Manager" .
+
+# VIOLATION: An employee with unexpected ID format
+ex:emp_manager a ex:Employee ;
+  ex:employeeId "MGR-01" ;
   ex:role "Manager" .
 
 # VIOLATION: A Manager who is also a Task (violates sh:not)

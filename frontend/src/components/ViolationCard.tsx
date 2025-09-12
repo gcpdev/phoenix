@@ -25,6 +25,8 @@ interface ViolationDetails {
   property_path: string;
   constraint_id: string;
   value?: string;
+  context?: any; // For extensibility
+  allowed_values?: string[]; // For sh:in constraints
 }
 
 interface Violation {
@@ -65,6 +67,9 @@ export function ViolationCard({ violation, onExecuteRepair, isResolved = false, 
   const patternMessage = vDetails.context?.message;
   const exampleValue = vDetails.context?.exampleValue;
 
+  const allowedValues = vDetails.allowed_values;
+  const isShInViolation = Array.isArray(allowedValues) && allowedValues.length > 0;
+
   useEffect(() => {
     // Pre-select the first 'maxCount' values by default for a better user experience
     if (isMaxCountViolation && maxCount && actualValues.length > 0) {
@@ -77,6 +82,7 @@ export function ViolationCard({ violation, onExecuteRepair, isResolved = false, 
     if (constraintId.includes("MaxCount")) return "Too Many Values";
     if (constraintId.includes("Datatype")) return "Invalid Data Type";
     if (constraintId.includes("Pattern")) return "Invalid Format";
+    if (constraintId.includes("InConstraint")) return "Value Not in Allowed List";
     return "Constraint Violation";
   };
 
@@ -326,7 +332,19 @@ export function ViolationCard({ violation, onExecuteRepair, isResolved = false, 
                   </div>
                 )}
 
-                {needsUserInput && !isPatternViolation && (
+                {isShInViolation && (
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Select the correct value:</Label>
+                    <Select onValueChange={(value) => setUserInput(value)} defaultValue={userInput}>
+                      <SelectTrigger className="max-w-md"><SelectValue placeholder="Choose from the list of allowed values..." /></SelectTrigger>
+                      <SelectContent>
+                        {allowedValues.map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {needsUserInput && !isPatternViolation && !isShInViolation && (
                   <div className="space-y-2">
                     <Label htmlFor="repair-value" className="text-sm font-medium">Enter value to add:</Label>
                     <Input

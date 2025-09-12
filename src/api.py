@@ -32,6 +32,11 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 CORS(app)
 
+@app.route("/")
+def index():
+    # A simple health-check style endpoint.
+    return jsonify({"status": "ok", "message": "Phoenix backend is running."})
+
 # --- Exception Handling ---
 class ApiException(Exception):
     def __init__(self, message, status_code=400):
@@ -54,14 +59,22 @@ def handle_unexpected_error(error):
     return response
 
 # --- Instantiate Components ---
+logger.info("--- Initializing Application Components ---")
 try:
+    logger.info("Initializing ViolationKnowledgeGraph (VKG)...")
     vkg = ViolationKnowledgeGraph(
         ontology_path=config.VIOLATION_KG_ONTOLOGY_PATH,
         kg_path=config.VIOLATION_KG_PATH,
     )
+    logger.info("VKG initialized successfully.")
+
+    logger.info("Initializing SuggestionRepairGenerator (SRG)...")
     srg = SuggestionRepairGenerator(vkg=vkg, model_name=config.SRG_MODEL)
+    logger.info("SRG initialized successfully.")
+
+    logger.info("--- All components initialized successfully. Application is ready. ---")
 except Exception as e:
-    logger.error(f"Failed to initialize components: {e}")
+    logger.error(f"Failed to initialize components: {e}", exc_info=True)
     raise
 
 # --- API Endpoints ---
@@ -182,12 +195,12 @@ def validate_data():
     vkg.save_kg()
 
     response_violations = []
-    for v in violations:
-        signature = create_violation_signature(v)
+    for signature, violation_list in violations_by_signature.items():
+        representative_violation = violation_list[0]
         explanation = explanations_by_signature.get(signature)
         if explanation:
             response_violations.append({
-                "violation_details": v.to_dict(),
+                "violation_details": representative_violation.to_dict(),
                 "repair_suggestion": {
                     "explanation_natural_language": explanation.natural_language_explanation,
                     "suggestion_natural_language": explanation.correction_suggestions,

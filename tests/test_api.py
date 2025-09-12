@@ -67,7 +67,8 @@ class TestApi(unittest.TestCase):
             data=json.dumps({
                 "query": "PREFIX ex: <http://example.org/> PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { ex:person123 foaf:name 'New Name' . }",
                 "data_graph_string": "@prefix ex: <http://example.org/> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . ex:person123 a foaf:Person .",
-                "shapes_graph_string": "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . [] a sh:NodeShape ; sh:targetClass foaf:Person ; sh:property [ sh:path foaf:name ; sh:minCount 1 ; ] ."
+                "shapes_graph_string": "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . [] a sh:NodeShape ; sh:targetClass foaf:Person ; sh:property [ sh:path foaf:name ; sh:minCount 1 ; ] .",
+                "focus_node": "ex:person123"
             }),
             content_type="application/json"
         )
@@ -85,7 +86,8 @@ class TestApi(unittest.TestCase):
             data=json.dumps({
                 "query": "PREFIX ex: <http://example.org/> PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { ex:person123 foaf:name 'New Name' . }",
                 "data_graph_string": "@prefix ex: <http://example.org/> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . ex:person123 a foaf:Person .",
-                "shapes_graph_string": "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . [] a sh:NodeShape ; sh:targetClass foaf:Person ; sh:property [ sh:path foaf:name ; sh:minCount 1 ; ] ."
+                "shapes_graph_string": "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix foaf: <http://xmlns.com/foaf/0.1/> . [] a sh:NodeShape ; sh:targetClass foaf:Person ; sh:property [ sh:path foaf:name ; sh:minCount 1 ; ] .",
+                "focus_node": "ex:person123"
             }),
             content_type="application/json"
         )

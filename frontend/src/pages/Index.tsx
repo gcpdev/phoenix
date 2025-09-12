@@ -97,7 +97,7 @@ const { violations, isLoading, error, hasValidated, validateData, executeRepair,
               Unable to connect to PHOENIX backend API. Showing mock data for demonstration.
               <br />
               <span className="text-sm text-muted-foreground">
-                Expected API endpoint: http://127.0.0.1:5000
+                Expected API endpoint: /api
               </span>
             </AlertDescription>
           </Alert>

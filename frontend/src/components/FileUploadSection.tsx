@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Upload, FileText, Database } from "lucide-react";
+import { Upload, FileText, Database, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface FileUploadSectionProps {
@@ -166,7 +166,14 @@ ex:person789 a foaf:Person ;
               className="flex items-center gap-2 bg-gradient-to-r from-primary to-accent hover:opacity-90 disabled:opacity-50"
             >
               <Database className="h-4 w-4" />
-              {isValidating ? "Validating..." : "Validate Data Quality"}
+              {isValidating ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Validating...
+                </>
+              ) : (
+                "Validate Data Quality"
+              )}
             </Button>
           </div>
         </CardContent>

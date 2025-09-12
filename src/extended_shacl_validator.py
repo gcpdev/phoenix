@@ -118,7 +118,30 @@ class ExtendedShaclValidator:
                 message = self.shapes_graph.value(subject=source_shape_obj, predicate=URIRef(SH + "message"))
                 if message:
                     violation.context["message"] = str(message)
-            
+
+            # --- END ENRICHMENT ---
+
+            logger.debug(f"Processing violation with constraint ID: {violation.constraint_id}")
+            # --- PHOENIX CONTEXT ENRICHMENT FOR SH:IN ---
+            if "InConstraintComponent" in violation.constraint_id:
+                logger.debug(f"Found InConstraintComponent. Extracting values for shape {source_shape_obj}")
+                # The sh:in property points to an RDF list in the shapes graph
+                in_list_head = self.shapes_graph.value(subject=source_shape_obj, predicate=URIRef(SH + "in"))
+                if in_list_head:
+                    allowed_values = []
+                    # Traverse the RDF list (which is a linked list of nodes)
+                    while in_list_head and in_list_head != RDF.nil:
+                        # Get the first item in the current list node
+                        item = self.shapes_graph.value(subject=in_list_head, predicate=RDF.first)
+                        if item:
+                            allowed_values.append(str(item))
+                        # Move to the rest of the list
+                        in_list_head = self.shapes_graph.value(subject=in_list_head, predicate=RDF.rest)
+                    violation.allowed_values = allowed_values
+                    logger.debug(f"Extracted allowed values: {violation.allowed_values}")
+
+            violations.append(violation)
+
             # --- PHOENIX CONTEXT ENRICHMENT FOR FOCUS NODE DEFINITION ---
             if violation.focus_node:
                 try:
@@ -128,7 +151,5 @@ class ExtendedShaclValidator:
                 except Exception as e:
                     logger.warning(f"Could not serialize focus node {violation.focus_node}: {e}")
             # --- END ENRICHMENT ---
-
-            violations.append(violation)
 
         return violations
