@@ -17,6 +17,14 @@ export interface ViolationDetails {
   source_constraint_component?: string;
   severity?: string;
   result_message?: string;
+  context?: {
+    maxCount?: number;
+    actualValues?: string[];
+    pattern?: string;
+    message?: string;
+    exampleValue?: string;
+    focusNodeDefinition?: string;
+  };
 }
 
 export interface Violation {
@@ -37,6 +45,8 @@ interface ValidationResponse {
 interface ExecuteRepairRequest {
   query: string;
   data_graph_string: string;
+  shapes_graph_string: string;
+  focus_node: string;
 }
 
 interface ExecuteRepairResponse {
@@ -51,15 +61,21 @@ const API_BASE_URL = "http://127.0.0.1:5000";
 export function usePhoenixApi() {
   const [violations, setViolations] = useState<Violation[]>([]);
   const [currentDataGraph, setCurrentDataGraph] = useState<string>("");
+  const [currentShapesGraph, setCurrentShapesGraph] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasValidated, setHasValidated] = useState(false);
   const [resolvedViolations, setResolvedViolations] = useState<Set<string>>(new Set());
   const [resultsTimestamp, setResultsTimestamp] = useState<number | null>(null);
 
-  const validateData = async (dataGraphString?: string, shapesGraphString?: string) => {
-    setIsLoading(true);
+  const validateData = async (dataGraphString?: string, shapesGraphString?: string, showLoading = true) => {
+    if (showLoading) {
+      setIsLoading(true);
+    }
     setError(null);
+    setViolations([]);
+    setResolvedViolations(new Set());
+    setHasValidated(false);
     
     try {
       const requestBody: ValidationRequest = {};
@@ -67,10 +83,15 @@ export function usePhoenixApi() {
       if (dataGraphString?.trim()) {
         requestBody.data_graph_string = dataGraphString;
         setCurrentDataGraph(dataGraphString);
+      } else {
+        requestBody.data_graph_string = currentDataGraph;
       }
       
       if (shapesGraphString?.trim()) {
         requestBody.shapes_graph_string = shapesGraphString;
+        setCurrentShapesGraph(shapesGraphString);
+      } else {
+        requestBody.shapes_graph_string = currentShapesGraph;
       }
 
       const response = await fetch(`${API_BASE_URL}/api/validate`, {
@@ -96,24 +117,27 @@ export function usePhoenixApi() {
     } catch (err) {
       console.error("Validation API error:", err);
       setError(err instanceof Error ? err.message : "Failed to validate data");
-      // Set mock data for development if API is not available
-      setViolations(getMockViolations());
-      setHasValidated(true);
-      // Set mock data graph for demo
-      setCurrentDataGraph(getMockDataGraph());
+      setViolations([]); // Clear any old results
+      setHasValidated(false); // Ensure the success message is not shown
     } finally {
       setIsLoading(false);
     }
   };
 
-  const executeRepair = async (query: string, focusNode?: string): Promise<void> => {
-    if (!currentDataGraph) {
-      throw new Error("No data graph available for repair execution");
+  const [isVerifying, setIsVerifying] = useState<string | null>(null); // focusNode of the violation being verified
+
+  const executeRepair = async (query: string, focusNode: string): Promise<void> => {
+    if (!currentDataGraph || !focusNode) {
+      throw new Error("Data graph and focus node are required for repair execution");
     }
+
+    setIsVerifying(focusNode);
 
     const requestBody: ExecuteRepairRequest = {
       query,
       data_graph_string: currentDataGraph,
+      shapes_graph_string: currentShapesGraph,
+      focus_node: focusNode,
     };
 
     try {
@@ -136,24 +160,20 @@ export function usePhoenixApi() {
         throw new Error(data.error || "Repair execution failed");
       }
 
-      // Mark this violation as resolved
+      // Mark this violation as resolved ONLY on success
       if (focusNode) {
-        setResolvedViolations(prev => new Set([...prev, focusNode]));
+        setResolvedViolations(prev => new Set(prev).add(focusNode));
       }
 
       // Update the current data graph with the repaired version
       if (data.repaired_data_graph_string) {
         setCurrentDataGraph(data.repaired_data_graph_string);
-        // Re-validate with the updated data graph
-        await validateData(data.repaired_data_graph_string);
       }
     } catch (err) {
       console.error("Execute repair API error:", err);
-      // Fallback: simulate successful repair for demo
-      if (focusNode) {
-        setResolvedViolations(prev => new Set([...prev, focusNode]));
-      }
-      throw err;
+      throw err; // Re-throw the error so the component can catch it
+    } finally {
+      setIsVerifying(null);
     }
   };
 
@@ -206,7 +226,50 @@ export function usePhoenixApi() {
     currentDataGraph,
     resultsTimestamp,
     logUserAction,
+    isVerifying,
+    fetchSettings,
+    saveSettings,
+    restartServer,
+    clearCache,
   };
+}
+
+async function clearCache() {
+  const response = await fetch(`${API_BASE_URL}/api/cache`, {
+    method: "DELETE",
+  });
+  if (!response.ok) {
+    throw new Error("Failed to clear cache");
+  }
+  const data = await response.json();
+  return data;
+}
+
+async function fetchSettings() {
+  const response = await fetch(`${API_BASE_URL}/api/settings`);
+  if (!response.ok) {
+    throw new Error("Failed to fetch settings");
+  }
+  const data = await response.json();
+  return data.settings;
+}
+
+async function saveSettings(settings: Record<string, any>) {
+  await fetch(`${API_BASE_URL}/api/settings`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+async function restartServer() {
+  try {
+    await fetch(`${API_BASE_URL}/api/restart`, { method: "POST" });
+  } catch (e) {
+    // It's expected for this call to fail because the server shuts down
+    // before it can send a response. We can safely ignore the error.
+    console.log("Restart command sent.");
+  }
 }
 
 // Mock data graph for development

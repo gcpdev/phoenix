@@ -1,4 +1,4 @@
-import argparse, json, time, logging, sys
+import argparse, json, time, logging, sys, os
 from rdflib import Graph
 
 from extended_shacl_validator import ExtendedShaclValidator
@@ -10,10 +10,12 @@ from violation_kg import ViolationKnowledgeGraph
 from violation_signature_factory import create_violation_signature
 
 # Configure logging
+log_level = os.environ.get("FLASK_LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=getattr(logging, log_level),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
-logger = logging.getLogger("xpshacl")
+logger = logging.getLogger("phoenix")
 
 def main():
     start_time = time.time()  # Record the start time

@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle, XCircle, AlertTriangle, ChevronDown } from "lucide-react";
 import { Violation } from "@/hooks/usePhoenixApi";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface ValidationResultsAccordionProps {
   violations: Violation[];
@@ -32,6 +33,20 @@ const getSeverityBadgeVariant = (severity: string) => {
     default:
       return 'destructive';
   }
+};
+
+const formatNodeName = (uri: string) => {
+  const parts = uri.split(/[#/]/);
+  return parts[parts.length - 1] || uri;
+};
+
+const formatConstraintName = (uri: string) => {
+  const parts = uri.split(/[#/]/);
+  let name = parts[parts.length - 1] || uri;
+  // Remove "ConstraintComponent" for brevity
+  name = name.replace("ConstraintComponent", "");
+  // Add spaces for readability
+  return name.replace(/([A-Z])/g, ' $1').trim();
 };
 
 export const ValidationResultsAccordion: React.FC<ValidationResultsAccordionProps> = ({
@@ -88,18 +103,27 @@ export const ValidationResultsAccordion: React.FC<ValidationResultsAccordionProp
                       )}
                     </TableCell>
                     <TableCell className="font-medium">
-                      {violation.violation_details.source_constraint_component}
+                      {formatConstraintName(violation.violation_details.constraint_id)}
                     </TableCell>
                     <TableCell className="font-mono text-sm">
-                      {violation.violation_details.focus_node}
+                      {formatNodeName(violation.violation_details.focus_node)}
                     </TableCell>
                     <TableCell>
                       <Badge variant={isResolved ? "secondary" : getSeverityBadgeVariant(violation.violation_details.severity)}>
-                        {isResolved ? "Resolved" : violation.violation_details.severity}
+                        {isResolved ? "Resolved" : violation.violation_details.severity || 'Violation'}
                       </Badge>
                     </TableCell>
                     <TableCell className="max-w-xs truncate">
-                      {violation.violation_details.result_message}
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span>{violation.violation_details.context?.message || violation.repair_suggestion?.explanation_natural_language}</span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>{violation.violation_details.context?.message || violation.repair_suggestion?.explanation_natural_language}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </TableCell>
                   </TableRow>
                 );

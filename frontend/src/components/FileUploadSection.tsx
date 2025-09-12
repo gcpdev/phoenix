@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,12 +9,17 @@ import { useToast } from "@/hooks/use-toast";
 interface FileUploadSectionProps {
   onValidate: (dataGraph: string, shapesGraph: string) => Promise<void>;
   isValidating: boolean;
+  dataGraphContent: string;
 }
 
-export function FileUploadSection({ onValidate, isValidating }: FileUploadSectionProps) {
-  const [dataGraph, setDataGraph] = useState("");
+export function FileUploadSection({ onValidate, isValidating, dataGraphContent }: FileUploadSectionProps) {
+  const [dataGraph, setDataGraph] = useState(dataGraphContent);
   const [shapesGraph, setShapesGraph] = useState("");
   const { toast } = useToast();
+
+  useEffect(() => {
+    setDataGraph(dataGraphContent);
+  }, [dataGraphContent]);
 
   const handleFileUpload = (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -115,7 +120,7 @@ ex:person789 a foaf:Person ;
                   placeholder="Paste your RDF data here (Turtle format) or upload a file above..."
                   value={dataGraph}
                   onChange={(e) => setDataGraph(e.target.value)}
-                  className="min-h-[200px] font-mono text-xs"
+                  className="min-h-[300px] font-mono text-xs"
                 />
               </div>
             </div>
@@ -138,7 +143,7 @@ ex:person789 a foaf:Person ;
                   placeholder="Paste your SHACL shapes here (Turtle format) or upload a file above..."
                   value={shapesGraph}
                   onChange={(e) => setShapesGraph(e.target.value)}
-                  className="min-h-[200px] font-mono text-xs"
+                  className="min-h-[300px] font-mono text-xs"
                 />
               </div>
             </div>

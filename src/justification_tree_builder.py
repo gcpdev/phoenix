@@ -18,7 +18,7 @@ from xpshacl_architecture import (
     NodeId,
 )
 
-logger = logging.getLogger("xpshacl.justification")
+logger = logging.getLogger("phoenix.justification")
 
 # Useful namespaces
 SCHEMA = Namespace("http://schema.org/")

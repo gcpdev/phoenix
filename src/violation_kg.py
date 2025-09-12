@@ -19,7 +19,7 @@ from rdflib.namespace import RDF, RDFS, XSD
 
 from violation_signature import ViolationSignature
 
-logger = logging.getLogger("xpshacl.violation_kg")
+logger = logging.getLogger("phoenix.vkg")
 
 # Define Namespaces
 XSH = Namespace("http://xpshacl.org/#")
@@ -101,6 +101,36 @@ class ViolationKnowledgeGraph:
         logger.info(f"Feedback '{action}' for violation signature stored in KG.")
         self.save_kg() # Save after adding feedback
 
+    def get_feedback_for_signature(self, sig: ViolationSignature) -> List[Dict[str, str]]:
+        """
+        Retrieves all feedback entries for a given violation signature.
+        Returns a list of dictionaries, each containing the action and the query.
+        """
+        sig_uri = self.signature_to_uri(sig)
+        feedback_list = []
+
+        query = """
+        PREFIX phoenix: <http://www.w3.org/ns/phoenix#>
+        SELECT ?action ?query
+        WHERE {
+            ?feedback a phoenix:RemediationFeedback .
+            ?feedback phoenix:hasTargetSignature ?sig_uri .
+            ?feedback phoenix:userAction ?action .
+            ?feedback phoenix:usedRepairQuery ?query .
+        }
+        """
+        
+        results = self.graph.query(query, initBindings={'sig_uri': sig_uri})
+        
+        for row in results:
+            feedback_list.append({
+                "action": str(row.action),
+                "query": str(row.query)
+            })
+            
+        logger.debug(f"Found {len(feedback_list)} feedback entries for signature {sig_uri}")
+        return feedback_list
+
     
     def load_kg(self):
         """Load the RDF graph from the TTL file (if it exists). Clears existing graph."""
@@ -170,8 +200,9 @@ class ViolationKnowledgeGraph:
                  cs_combined = str(obj)
                  break # Found the combined suggestions for the specific language
 
-        # Split the combined suggestions string back into a list
-        cs: List[str] = cs_combined.split(SUGGESTION_SEPARATOR) if cs_combined else []
+        # Retrieve the repair query
+        repair_query_literal = self.graph.value(subject=expl_uri, predicate=PHOENIX.hasRepairQuery)
+        repair_query = str(repair_query_literal) if repair_query_literal else None
 
         # If no natural language text was found for the specific language, consider it "not found"
         if nlt_literal is None:
@@ -219,12 +250,13 @@ class ViolationKnowledgeGraph:
                  logger.error(f"Failed to decode/instantiate DomainContext for {expl_uri}: {e}")
 
         return ExplanationOutput(
-            natural_language_explanation=str(nlt_literal), # Convert literal to string
-            correction_suggestions=cs, # Use the list split from combined string
+            natural_language_explanation=str(nlt_literal),
+            correction_suggestions=cs_combined, # Return the combined string
             violation=violation,
             justification_tree=justification_tree,
             retrieved_context=retrieved_context,
-            provided_by_model=str(provided_by_model) if provided_by_model else None
+            provided_by_model=str(provided_by_model) if provided_by_model else None,
+            proposed_repair_query=repair_query
         )
 
     def add_violation(self, sig: ViolationSignature, explanation: ExplanationOutput, language: str = "en"):
@@ -271,20 +303,16 @@ class ViolationKnowledgeGraph:
             isinstance(obj, Literal) and obj.language == language
             for obj in self.graph.objects(expl_uri, XSH.correctionSuggestions)
         )
-        # Combine list into single string before adding
         if explanation.correction_suggestions and not has_existing_suggestions_for_lang:
-            # Check if it's already a string (from LLM) or needs joining (if manually constructed as list)
-            if isinstance(explanation.correction_suggestions, list):
-                 suggestion_string_to_add = SUGGESTION_SEPARATOR.join(explanation.correction_suggestions)
-            else: # Assume it's already the desired string format
-                 suggestion_string_to_add = str(explanation.correction_suggestions) # Ensure string type
+            suggestion_string_to_add = str(explanation.correction_suggestions)
             self.graph.add((expl_uri, XSH.correctionSuggestions, Literal(suggestion_string_to_add, lang=language)))
 
+        # --- Store the proposed repair query (language-independent) ---
+        if explanation.proposed_repair_query and not self.graph.value(expl_uri, PHOENIX.hasRepairQuery):
+            self.graph.add((expl_uri, PHOENIX.hasRepairQuery, Literal(explanation.proposed_repair_query)))
 
         # Add model info (overwriting previous value if necessary)
         if explanation.provided_by_model:
-            # Remove existing model info ONLY if it differs or only add if none exists?
-            # Simpler: remove and add ensures the latest model is recorded.
             self.graph.remove((expl_uri, XSH.providedByModel, None))
             self.graph.add((expl_uri, XSH.providedByModel, Literal(explanation.provided_by_model)))
 
@@ -306,11 +334,17 @@ class ViolationKnowledgeGraph:
              add_json_literal(XSH.retrievedContext, explanation.retrieved_context)
 
     def clear(self):
-        """Clear the in-memory graph (excluding ontology potentially) and save."""
-        self.graph = rdflib.Graph()
-        self.graph.bind("xsh", XSH)
-
-        self.save_kg() # Save the cleared (potentially empty) graph state
+        """Deletes the KG file and clears the in-memory graph."""
+        try:
+            if os.path.exists(self.kg_path):
+                os.remove(self.kg_path)
+                logger.info(f"Cache file deleted: {self.kg_path}")
+            self.graph = rdflib.Graph()
+            self.graph.bind("xsh", XSH)
+            self.graph.bind("phoenix", PHOENIX)
+        except Exception as e:
+            logger.error(f"Error clearing cache: {e}", exc_info=True)
+            raise
 
     def size(self) -> int:
         """Return the number of triples in the graph."""

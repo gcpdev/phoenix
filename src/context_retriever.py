@@ -1,9 +1,11 @@
-import logging
+import logging, os
 from typing import Dict, List
 from dataclasses import dataclass, field
 
 from rdflib import Graph, URIRef, Namespace, Literal
 from rdflib.namespace import RDFS, SH
+from rdflib.term import BNode
+from rdflib.serializer import Serializer
 
 # Assuming these are defined correctly in xpshacl_architecture
 from xpshacl_architecture import (
@@ -12,11 +14,44 @@ from xpshacl_architecture import (
     DomainContext,
 )
 
-# Configure logging
+log_level = os.environ.get("FLASK_LOG_LEVEL", "INFO").upper()
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=getattr(logging, log_level),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
-logger = logging.getLogger("xpshacl")
+logger = logging.getLogger("phoenix")
+
+
+def _serialize_focus_node(focus_node: URIRef, graph: Graph) -> str:
+    """
+    Serializes the subgraph related to a focus node into a Turtle snippet.
+    This includes traversing blank nodes to get the full object definition.
+    """
+    sub_graph = Graph()
+    nodes_to_visit = {focus_node}
+    visited_nodes = set()
+
+    while nodes_to_visit:
+        current_node = nodes_to_visit.pop()
+        if current_node in visited_nodes:
+            continue
+        visited_nodes.add(current_node)
+
+        for s, p, o in graph.triples((current_node, None, None)):
+            sub_graph.add((s, p, o))
+            if isinstance(o, BNode):
+                nodes_to_visit.add(o)
+        
+        # Also add triples where the blank node is the object
+        if isinstance(current_node, BNode):
+            for s, p, o in graph.triples((None, None, current_node)):
+                sub_graph.add((s, p, o))
+
+    # Bind prefixes from the main graph for a cleaner output
+    for prefix, namespace in graph.namespace_manager.namespaces():
+        sub_graph.bind(prefix, namespace)
+        
+    return sub_graph.serialize(format="turtle").strip()
 
 
 class ContextRetriever:

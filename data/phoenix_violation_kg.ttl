@@ -2,23 +2,7 @@
 @prefix phoenix: <http://www.w3.org/ns/phoenix#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix xsh: <http://xpshacl.org/#> .
-
-phoenix:43bbd15cb8493cf9900f283c2aadd05f a phoenix:RemediationFeedback ;
-    phoenix:hasTargetSignature xsh:sig_be12adaa2a1f801d0a3f5e2af95a5a4f ;
-    phoenix:usedRepairQuery "INSERT DATA { <http://example.org/ns#person123> <http://xmlns.com/foaf/0.1/name> \"$user_provided_value\" }"^^xsd:string ;
-    phoenix:userAction "Rejected" .
-
-phoenix:d6853ffbc31692ad71f1f923f0d32106 a phoenix:RemediationFeedback ;
-    phoenix:hasTargetSignature xsh:sig_333d07e469d65ba2f1f97c4b8cad31df ;
-    phoenix:usedRepairQuery "DELETE { <http://example.org/ns#person789> <http://xmlns.com/foaf/0.1/age> \"thirty\" . } INSERT { <http://example.org/ns#person789> <http://xmlns.com/foaf/0.1/age> \"30\"^^xsd:integer . } WHERE { <http://example.org/ns#person789> <http://xmlns.com/foaf/0.1/age> \"thirty\" . }"^^xsd:string ;
-    phoenix:userAction "Accepted" .
-
-phoenix:f5d0fb699b46314c2c90cba014d45427 a phoenix:RemediationFeedback ;
-    phoenix:hasTargetSignature xsh:sig_2d6f13d19be53bf308c135a2b711ce0b ;
-    phoenix:usedRepairQuery "DELETE { <http://example.org/ns#person456> <http://xmlns.com/foaf/0.1/name> \"Janet Doe\" . } INSERT {} WHERE { <http://example.org/ns#person456> <http://xmlns.com/foaf/0.1/name> \"Janet Doe\" . }"^^xsd:string ;
-    phoenix:userAction "Rejected" .
 
 xsh:appliesToConstraint a rdf:Property ;
     rdfs:label "appliesToConstraint" ;
@@ -80,11 +64,61 @@ xsh:ruleDescription a rdf:Property ;
     rdfs:domain xsh:DomainRule ;
     rdfs:range rdfs:Literal .
 
+xsh:sig_2d6f13d19be53bf308c135a2b711ce0b a xsh:ViolationSignature ;
+    xsh:constraintComponent "http://www.w3.org/ns/shacl#MaxCountConstraintComponent" ;
+    xsh:hasExplanation xsh:sig_2d6f13d19be53bf308c135a2b711ce0b_explanation ;
+    xsh:propertyPath "http://xmlns.com/foaf/0.1/name" ;
+    xsh:violationType "ViolationType.CARDINALITY" .
+
+xsh:sig_333d07e469d65ba2f1f97c4b8cad31df a xsh:ViolationSignature ;
+    xsh:constraintComponent "http://www.w3.org/ns/shacl#DatatypeConstraintComponent" ;
+    xsh:hasExplanation xsh:sig_333d07e469d65ba2f1f97c4b8cad31df_explanation ;
+    xsh:propertyPath "http://xmlns.com/foaf/0.1/age" ;
+    xsh:violationType "ViolationType.OTHER" .
+
+xsh:sig_be12adaa2a1f801d0a3f5e2af95a5a4f a xsh:ViolationSignature ;
+    xsh:constraintComponent "http://www.w3.org/ns/shacl#MinCountConstraintComponent" ;
+    xsh:hasExplanation xsh:sig_be12adaa2a1f801d0a3f5e2af95a5a4f_explanation ;
+    xsh:propertyPath "http://xmlns.com/foaf/0.1/name" ;
+    xsh:violationType "ViolationType.CARDINALITY" .
+
 xsh:violationType a rdf:Property ;
     rdfs:label "violationType" ;
     rdfs:comment "The type of SHACL violation (e.g., Cardinality, ValueType)." ;
     rdfs:domain xsh:ViolationSignature ;
     rdfs:range rdfs:Literal .
+
+xsh:sig_2d6f13d19be53bf308c135a2b711ce0b_explanation a xsh:Explanation ;
+    phoenix:hasRepairQuery "DELETE DATA { <http://example.org/ns#person456> <http://xmlns.com/foaf/0.1/name> \"Janet Doe\" . }" ;
+    xsh:correctionSuggestions "Please review the names for this person and remove the incorrect or duplicate one, ensuring only a single name remains."@en ;
+    xsh:naturalLanguageText "This data record for a person has too many names. Our business rules require that each person should have only one name, but this record currently lists two names."@en .
+
+xsh:sig_333d07e469d65ba2f1f97c4b8cad31df_explanation a xsh:Explanation ;
+    phoenix:hasRepairQuery """PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX ex: <http://example.org/ns#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+DELETE {
+  ex:person789 foaf:age "twenty-five" .
+}
+INSERT {
+  ex:person789 foaf:age "$new_age_value"^^xsd:integer .
+}
+WHERE {
+  ex:person789 foaf:age "twenty-five" .
+}""" ;
+    xsh:correctionSuggestions "Please correct Alice Smith's age by entering it as a number (e.g., '25') instead of text."@en ;
+    xsh:naturalLanguageText "The record for 'Alice Smith' has an issue with her age. Our system expects the 'age' field to be a whole number, but it currently contains text: 'twenty-five'. This prevents accurate data analysis and reporting."@en .
+
+xsh:sig_be12adaa2a1f801d0a3f5e2af95a5a4f_explanation a xsh:Explanation ;
+    phoenix:hasRepairQuery """PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX ex: <http://example.org/ns#>
+
+INSERT DATA {
+  ex:person123 foaf:name $user_provided_value .
+}""" ;
+    xsh:correctionSuggestions "Please provide the missing name for this person's record."@en ;
+    xsh:naturalLanguageText "This data record for a person is incomplete. Our business rules require that every person must have at least one name, but this record is currently missing that essential information."@en .
 
 xsh:DomainRule a owl:Class ;
     rdfs:label "DomainRule" ;

@@ -14,8 +14,9 @@ from unittest.mock import patch, mock_open
 class TestViolationKnowledgeGraph(unittest.TestCase):
     @patch("builtins.open", new_callable=mock_open)
     @patch("rdflib.Graph.parse")
-    def setUp(self, mock_parse, mock_file):
-        # Mock the parse method to avoid file loading
+    @patch("src.violation_kg.ViolationKnowledgeGraph.save_kg")
+    def setUp(self, mock_save_kg, mock_parse, mock_file):
+        # Mock the parse and save methods to avoid file I/O
         self.vkg = ViolationKnowledgeGraph(
             ontology_path="dummy_ontology.ttl", kg_path="dummy_kg.ttl"
         )

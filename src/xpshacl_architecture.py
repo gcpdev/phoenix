@@ -194,6 +194,7 @@ class ExplanationOutput:
     justification_tree: Optional[JustificationTree] = None
     retrieved_context: Optional[DomainContext] = None
     provided_by_model: Optional[str] = None
+    proposed_repair_query: Optional[str] = None
 
     def to_dict(self) -> Dict:
         """Convert to a dictionary for JSON output"""
@@ -208,6 +209,7 @@ class ExplanationOutput:
             "natural_language_explanation": self.natural_language_explanation,
             "correction_suggestions": self.correction_suggestions,
             "provided_by_model": self.provided_by_model,
+            "proposed_repair_query": self.proposed_repair_query,
         }
 
     @classmethod
@@ -234,4 +236,5 @@ class ExplanationOutput:
                 else None
             ),
             provided_by_model=data["provided_by_model"],
+            proposed_repair_query=data.get("proposed_repair_query"),
         )
