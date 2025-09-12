@@ -1,100 +1,111 @@
-# tests/test_suggestion_repair_generator.py
-
-import sys
-import os
-import unittest
-import json
+import sys, os, unittest
 from unittest.mock import patch, MagicMock
+import json
+from rdflib import Graph
 
-# Ensure the src directory is in the Python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
-
 from suggestion_repair_generator import SuggestionRepairGenerator
-from xpshacl_architecture import (
-    ConstraintViolation,
-    JustificationTree,
-    JustificationNode,
-    DomainContext,
-    ViolationType,
-)
+from xpshacl_architecture import ConstraintViolation, JustificationTree, DomainContext, ViolationType
+from justification_tree_builder import JustificationNode
+from violation_kg import ViolationKnowledgeGraph
 
 class TestSuggestionRepairGenerator(unittest.TestCase):
 
     def setUp(self):
-        # Set a dummy API key for initialization
-        os.environ["OPENAI_API_KEY"] = "test-api-key"
-        self.generator = SuggestionRepairGenerator(model_name="test_model")
-
-    @patch("suggestion_repair_generator.openai.chat.completions.create")
-    def test_generate_repair_object_success(self, mock_create):
-        # --- Setup ---
-        # 1. Define the expected JSON output from the mocked LLM
-        expected_sparql_query = 'INSERT DATA { <http://example.org/person123> <http://xmlns.com/foaf/0.1/name> "$user_provided_value$" . }'
-        mock_llm_response = {
-            "violation_signature": "MinCountConstraintComponent-hasName",
-            "explanation_natural_language": "The resource is missing a required name.",
-            "suggestion_natural_language": "You should add a 'name' property.",
-            "proposed_repair": {
-                "type": "SPARQL_UPDATE",
-                "query": expected_sparql_query,
-            },
-        }
-        
-        # 2. Configure the mock to return a response object with the desired JSON content
-        mock_choice = MagicMock()
-        mock_choice.message.content = json.dumps(mock_llm_response)
-        mock_response = MagicMock()
-        mock_response.choices = [mock_choice]
-        mock_create.return_value = mock_response
-
-        # 3. Create dummy input objects for the generator method
-        violation = ConstraintViolation(
-            focus_node="http://example.org/person123",
-            shape_id="http://example.org/PersonShape",
-            constraint_id="http://www.w3.org/ns/shacl#MinCountConstraintComponent",
+        mock_vkg = MagicMock(spec=ViolationKnowledgeGraph)
+        self.srg = SuggestionRepairGenerator(vkg=mock_vkg, model_name="mock-response")
+        self.violation = ConstraintViolation(
+            focus_node="ex:person123",
+            shape_id="ex:PersonShape",
+            constraint_id="sh:MinCountConstraintComponent",
             violation_type=ViolationType.CARDINALITY,
-            property_path="http://xmlns.com/foaf/0.1/name",
+            property_path="foaf:name"
         )
-        justification_tree = JustificationTree(
-            root=JustificationNode("Fails minCount", "conclusion"),
-            violation=violation
+        self.justification_tree = JustificationTree(
+            root=JustificationNode(statement="Test statement", type="conclusion"),
+            violation=self.violation
         )
-        context = DomainContext()
+        self.context = DomainContext()
 
-        # --- Execution ---
-        result = self.generator.generate_repair_object(violation, justification_tree, context)
+    @patch("litellm.completion")
+    def test_generate_repair_object_success(self, mock_completion):
+        # Mock the LiteLLM response
+        mock_response = {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps({
+                            "explanation_natural_language": "The person is missing a name.",
+                            "suggestion_natural_language": "Add a name to the person.",
+                            "proposed_repair": {
+                                "type": "SPARQL_UPDATE",
+                                "query": "INSERT DATA { ex:person123 foaf:name 'New Name' . }"
+                            }
+                        })
+                    }
+                }
+            ]
+        }
+        mock_completion.return_value = mock_response
 
-        # --- Assertions ---
-        # Check that the result is not None and matches the mocked response
-        self.assertIsNotNone(result)
-        self.assertEqual(result, mock_llm_response)
-        
-        # Verify the structure of the returned dictionary
-        self.assertIn("proposed_repair", result)
-        self.assertIn("query", result["proposed_repair"])
-        self.assertEqual(result["proposed_repair"]["query"], expected_sparql_query)
+        # Call the method
+        repair_object = self.srg.generate_repair_object(
+            self.violation, self.justification_tree, self.context
+        )
 
-        # Ensure the mock was called
-        mock_create.assert_called_once()
+        # Assertions
+        self.assertIsNotNone(repair_object)
+        self.assertEqual(repair_object["explanation_natural_language"], "The person is missing a name.")
+        self.assertIn("proposed_repair", repair_object)
+        self.assertEqual(repair_object["proposed_repair"]["type"], "SPARQL_UPDATE")
+        mock_completion.assert_called_once()
 
-    @patch("suggestion_repair_generator.openai.chat.completions.create")
-    def test_generate_repair_object_json_decode_error(self, mock_create):
-        # --- Setup ---
-        # Configure the mock to return invalid JSON
-        mock_choice = MagicMock()
-        mock_choice.message.content = "This is not valid JSON"
-        mock_response = MagicMock()
-        mock_response.choices = [mock_choice]
-        mock_create.return_value = mock_response
-        
-        # Create dummy input objects
-        violation = ConstraintViolation(focus_node="n", shape_id="s", constraint_id="c", violation_type=ViolationType.OTHER)
-        justification_tree = JustificationTree(root=JustificationNode("r", "t"), violation=violation)
-        context = DomainContext()
+    @patch("litellm.completion")
+    def test_generate_repair_object_missing_keys(self, mock_completion):
+        # Mock the LiteLLM response with missing keys
+        mock_response = {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps({
+                            "explanation_natural_language": "The person is missing a name."
+                            # Missing suggestion and repair
+                        })
+                    }
+                }
+            ]
+        }
+        mock_completion.return_value = mock_response
 
-        # --- Execution & Assertion ---
-        result = self.generator.generate_repair_object(violation, justification_tree, context)
-        self.assertIsNone(result, "The method should return None when JSON decoding fails")
+        # Call the method
+        repair_object = self.srg.generate_repair_object(
+            self.violation, self.justification_tree, self.context
+        )
 
-if __name__ == "__main__":
+        # Assertion
+        self.assertIsNone(repair_object)
+
+    @patch("litellm.completion")
+    def test_generate_repair_object_invalid_json(self, mock_completion):
+        # Mock the LiteLLM response with invalid JSON
+        mock_response = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "This is not JSON"
+                    }
+                }
+            ]
+        }
+        mock_completion.return_value = mock_response
+
+        # Call the method
+        repair_object = self.srg.generate_repair_object(
+            self.violation, self.justification_tree, self.context
+        )
+
+        # Assertion
+        self.assertIsNone(repair_object)
+
+if __name__ == '__main__':
     unittest.main()

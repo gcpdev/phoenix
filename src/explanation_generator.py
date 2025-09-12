@@ -30,20 +30,32 @@ logger = logging.getLogger("xpshacl")
 # --- LLM Integration for Natural Language Generation ---
 
 explanations_prompt = """INSTRUCTIONS:
-        Return only a human-readable explanation, and nothing else.
-        Do not use the values of the violation in your explanation, only the type of violation - make the description generic but understandable by the user.
-        E.g.: Do say 'it was provided a negative value which does not comply with the restriction for the property X', instead of 'the value -5 does not comply with the minInclusive restriction of X'.
-        Provide the justification only, no context, no small introductory phrasing.
-        Be short and straight to the point, but do include all relevant information to the user.
-        """
+Your audience is a business expert, not a technical user. Explain the data quality issue in simple, business-oriented language.
+- DO NOT use technical jargon like 'node', 'property', 'literal', 'URI', or 'SHACL'.
+- Instead of 'node' or 'focus node', use a general term like 'data record', 'item', or 'entry'. If the type is known (e.g., a 'Person', 'Product'), use that specific term.
+- Instead of 'property', use 'attribute', 'field', or 'characteristic'.
+- Frame the explanation around the business rule that was violated.
+- Be concise and clear. Get straight to the point.
+
+Example:
+- INSTEAD OF: 'The focus node violates the MinCountConstraintComponent for the property foaf:name because it has 0 values instead of the required 1.'
+- SAY: 'This data record is incomplete. According to our business rules, every person must have a name, but this record is missing one.'
+
+Provide only the explanation, with no introductory phrases.
+"""
 
 suggestions_prompt = """INSTRUCTIONS:
-        Suggest possible corrections.
-        Do not use the values of the violation in your suggestions, only the type of violation - make the description generic but understandable by the user.
-        E.g.: Do say 'change the negative value to a positive one of the property X or change your SHACL rule to allow positive values',
-         instead of 'change the value -5 to 0 or more to comply with the minInclusive restriction of X'.
-        Be short and straight to the point, and do include suggestions to fix only what was reported as violation.
-        """
+Your audience is a business expert. Suggest clear, actionable steps to fix the data quality issue.
+- Use simple, non-technical language. Avoid jargon like 'SPARQL', 'SHACL', 'URI', etc.
+- The suggestions should describe the business action required to correct the data.
+- Focus on fixing the data, not the underlying technical rules. If the rule itself might be wrong, you can gently suggest a review.
+
+Example:
+- INSTEAD OF: 'Change the negative value to a positive one for the property ex:age or change the sh:minInclusive rule.'
+- SAY: 'Correct the age attribute for this record. The value should be a positive number. If our business rules for age have changed, the data quality standard may need to be updated.'
+
+Provide only the suggested corrections, with no introductory phrases.
+"""
 
 
 class ExplanationGenerator:
